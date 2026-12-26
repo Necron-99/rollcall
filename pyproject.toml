@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rollcall"
+description = "An inventory of equipment, and whether each piece is answering"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6"]
+dynamic = ["version"]
+
+[project.scripts]
+rollcall = "rollcall.__main__:main"
+
+[tool.setuptools]
+packages = ["rollcall"]
+
+[tool.setuptools.dynamic]
+version = {attr = "rollcall.__version__"}
+
+[tool.setuptools.package-data]
+rollcall = ["index.html"]

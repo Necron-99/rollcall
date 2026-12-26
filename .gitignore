@@ -1,0 +1,14 @@
+# The real inventory describes a private network. Only the example belongs in git.
+/inventory*.yaml
+!/inventory.example.yaml
+
+*.db
+*.zip
+*.key
+*.pem
+.env
+.venv/
+__pycache__/
+*.egg-info/
+build/
+dist/

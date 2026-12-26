@@ -1,0 +1,50 @@
+# Copy to inventory.yaml and edit. Changes are picked up on the next cycle.
+# Layers, later ones winning: defaults -> type -> group -> device.
+
+settings:
+  interval: 60            # seconds between cycles, 1 to 299
+
+defaults:
+  timeout: 2              # seconds to wait for an answer
+
+# What each kind of equipment is and how to tell that it is alive.
+types:
+  network:
+    checks: [ping]
+  server:
+    checks: [ping, tcp: 22]
+    required_info: [serial, location]   # gaps are flagged, not rejected
+  storage:
+    checks: [ping, tcp: 2049]
+  printer:
+    checks: [ping, tcp: 9100]
+  appliance:
+    checks: [ping, http: {url: "https://{host}/", insecure: true}]
+  asset:                  # listed, but not checked
+    checks: []
+
+groups:
+  Server room:
+    parent: core-switch   # if this is down, the rest are "unreachable", not "down"
+    info: {location: "Rack 1"}
+    devices:
+      core-switch:
+        type: network
+        host: 192.0.2.1
+        url: https://192.0.2.1/
+        info: {serial: ABC123, warranty: 2028-03-01}
+      app-01: {type: server, host: 192.0.2.11}
+      db-01:
+        type: server
+        host: 192.0.2.12
+        extra_checks: [tcp: 5432]     # on top of the type's checks
+        notes: Nightly backup at 02:00
+      nas-01: {type: storage, host: 192.0.2.20}
+      ups-01: {type: asset, info: {battery replaced: 2025-06-10}}
+
+  Isolated lab:
+    via: monitor@bastion.example.internal   # checks run on this host over SSH
+    type: server
+    devices:
+      lab-01: {host: 10.20.0.11}
+      lab-02: {host: 10.20.0.12, maintenance: "Waiting on a replacement disk"}

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rollcall</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f6f4, #15181a);
+  --surface: light-dark(#ffffff, #1d2124);
+  --line: light-dark(#dcdfda, #30363a);
+  --text: light-dark(#1b2022, #e6e9e7);
+  --muted: light-dark(#5b6467, #9aa5a8);
+  --down: light-dark(#b3261e, #ff8a80);
+  --warn: light-dark(#8a5300, #f2b45c);
+  --up: light-dark(#1f6e43, #74cf9b);
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 68rem; padding: 1.25rem 1rem 3rem; background: var(--bg);
+  color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; }
+h1 { font-size: 1.35rem; margin: 0; }
+h2 { font-size: 1rem; margin: 1.75rem 0 .5rem; display: flex; justify-content: space-between; }
+h2 span, .muted { color: var(--muted); font-weight: 400; }
+.banner { margin: .9rem 0 0; padding: .6rem .8rem; border: 1px solid var(--down);
+  border-radius: 6px; color: var(--down); background: var(--surface); white-space: pre-wrap; }
+.controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.controls input { flex: 1 1 12rem; min-width: 0; }
+input, button { font: inherit; color: inherit; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; min-height: 2.5rem; }
+button { cursor: pointer; }
+button[aria-pressed=true] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.list > * + * { border-top: 1px solid var(--line); }
+summary, .event { display: grid; gap: .1rem 1rem; padding: .6rem .8rem; align-items: baseline;
+  grid-template-columns: 8.5rem minmax(9rem, 1fr) minmax(0, 2fr) 5rem; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary > *, .event > * { min-width: 0; overflow-wrap: anywhere; }
+.time { text-align: right; font-variant-numeric: tabular-nums; }
+.status { white-space: nowrap; color: var(--muted); }
+.status[data-s=down] { color: var(--down); font-weight: 650; }
+.status[data-s=degraded], .status[data-s=unknown] { color: var(--warn); font-weight: 650; }
+.status[data-s=up] { color: var(--up); }
+dl { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .25rem 1rem; margin: 0;
+  padding: .3rem .8rem .9rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+a { color: inherit; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; font-weight: 400; padding: .5rem .8rem; white-space: nowrap; vertical-align: top; }
+thead th { color: var(--muted); }
+tbody th { font-weight: 650; }
+tbody tr { border-top: 1px solid var(--line); }
+.notes { white-space: normal; min-width: 14rem; }
+.missing { color: var(--warn); }
+@media (max-width: 40rem) {
+  summary, .event { grid-template-columns: minmax(0, 1fr) auto; }
+  summary > .status, .event > .status { grid-column: 1; grid-row: 2; }
+  summary > .name, .event > .name { grid-column: 1; grid-row: 1; }
+  .time { grid-column: 2; grid-row: 1; }
+  .detail { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+<header><h1>Rollcall</h1><span id="updated" class="muted" role="status">Loading</span></header>
+<div id="banners"></div>
+<div class="controls">
+  <input id="filter" type="search" placeholder="Filter by name, host, type or info" aria-label="Filter devices">
+  <button type="button" id="view" aria-pressed="false">Inventory</button>
+  <span id="counts" class="controls" style="margin:0"></span>
+</div>
+<main id="devices"></main>
+<section id="events"></section>
+
+<script>
+"use strict";
+const GLYPH = {down: "✕", degraded: "▲", unknown: "?", unreachable: "⊘",
+               maintenance: "◆", up: "●", unmonitored: "○"};
+const $ = id => document.getElementById(id);
+const open = new Set();
+let data = null, only = null, lost = false, inventory = false;
+
+// Text always goes in as text nodes, so inventory contents are never parsed as HTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c != null));
+  return node;
+}
+function status(s) {
+  const node = el("span", {className: "status"}, `${GLYPH[s] ?? ""} ${s}`);
+  node.dataset.s = s;
+  return node;
+}
+function ago(at) {
+  if (!at) return "never";
+  const s = Math.max(0, Date.now() / 1000 - at);
+  for (const [unit, size] of [["d", 86400], ["h", 3600], ["m", 60]])
+    if (s >= size) return Math.floor(s / size) + unit;
+  return Math.floor(s) + "s";
+}
+const when = at => at ? new Date(at * 1000).toLocaleString() : "never";
+
+function deviceRow(d) {
+  const facts = [
+    ["Host", d.host], ["Type", d.type], ["Behind", d.parent], ["Checked via", d.via],
+    ["Status since", when(d.since)], ["Last answered", d.checks.length ? when(d.last_seen) : null],
+    ...d.checks.map(c => [c.check, `${c.result}: ${c.detail}`]),
+    ...Object.entries(d.info), ["Missing info", d.missing_info.join(", ")], ["Notes", d.notes],
+  ].filter(([, v]) => v != null && v !== "");
+  const list = el("dl", {}, ...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, String(v))]));
+  if (d.url) list.append(el("dt", {}, "Link"), el("dd", {},
+    el("a", {href: d.url, target: "_blank", rel: "noreferrer"}, d.url)));
+  const row = el("details", {open: open.has(d.name)},
+    el("summary", {}, status(d.status), el("strong", {className: "name"}, d.name),
+      el("span", {className: "detail muted"}, d.detail),
+      el("span", {className: "time muted", title: "Time in this status"}, ago(d.since))),
+    list);
+  row.dataset.name = d.name;
+  row.addEventListener("toggle", () => row.open ? open.add(d.name) : open.delete(d.name));
+  return row;
+}
+
+function inventoryTable(devices) {
+  const cell = (d, f) => d.missing_info.includes(f)
+    ? el("td", {className: "missing"}, "missing") : el("td", {}, String(d.info[f] ?? ""));
+  return el("div", {className: "list scroll", tabIndex: 0}, el("table", {},
+    el("thead", {}, el("tr", {}, ...["Name", "Status", "Type", "Host", ...data.info_fields, "Notes"]
+      .map(h => el("th", {scope: "col"}, h)))),
+    el("tbody", {}, ...devices.map(d => el("tr", {}, el("th", {scope: "row"}, d.name),
+      el("td", {}, status(d.status)), el("td", {}, d.type), el("td", {}, d.host),
+      ...data.info_fields.map(f => cell(d, f)), el("td", {className: "notes"}, d.notes ?? ""))))));
+}
+
+function render() {
+  if (!data) return;
+  const banners = [];
+  if (lost) banners.push("Cannot reach Rollcall. What you see below may be out of date.");
+  else if (data.updated && data.stale) banners.push("Checks have stopped running. What you see below is out of date.");
+  if (data.config_error) banners.push("The inventory has an error, so the last good version is in use:\n" + data.config_error);
+  $("banners").replaceChildren(...banners.map(b => el("p", {className: "banner"}, b)));
+  $("updated").textContent = data.updated
+    ? `${data.devices.length} devices, checked ${ago(data.updated)} ago` : "Running the first check";
+
+  $("counts").replaceChildren(...data.statuses.filter(s => data.counts[s] || s === only).map(s => {
+    const b = el("button", {type: "button"}, status(s), ` ${data.counts[s]}`);
+    b.setAttribute("aria-pressed", s === only);
+    b.dataset.status = s;
+    return b;
+  }));
+
+  const words = $("filter").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const groups = new Map();
+  for (const d of data.devices) {
+    if (!groups.has(d.group)) groups.set(d.group, {all: [], shown: []});
+    const g = groups.get(d.group);
+    g.all.push(d);
+    const text = [d.name, d.host, d.type, d.group, d.notes, ...Object.values(d.info)].join(" ").toLowerCase();
+    if ((!only || d.status === only) && words.every(w => text.includes(w))) g.shown.push(d);
+  }
+  const rank = d => data.statuses.indexOf(d.status);
+  const sections = [...groups].filter(([, g]) => g.shown.length).map(([name, g]) =>
+    el("section", {},
+      el("h2", {}, name, el("span", {}, `${g.all.filter(d => d.status === "up").length} of ${g.all.length} up`)),
+      inventory ? inventoryTable(g.shown)
+        : el("div", {className: "list"}, ...g.shown.sort((a, b) => rank(a) - rank(b)).map(deviceRow))));
+  $("devices").replaceChildren(...(sections.length || !data.updated ? sections
+    : [el("p", {className: "muted"}, data.devices.length ? "No devices match." : "The inventory has no devices yet.")]));
+
+  $("events").replaceChildren(...(inventory ? [
+    el("p", {}, el("a", {href: "inventory.csv", download: "inventory.csv"}, "Download as CSV"))
+  ] : data.events.length ? [
+    el("h2", {}, "Recent changes"),
+    el("div", {className: "list"}, ...data.events.map(e => el("div", {className: "event"},
+      status(e.new), el("span", {className: "name"}, e.device),
+      el("span", {className: "detail muted"}, `was ${e.old}. ${e.detail}`),
+      el("span", {className: "time muted", title: when(e.at)}, ago(e.at)))))] : []));
+}
+
+// A redraw replaces the rows, so put keyboard focus and sideways scrolling back.
+function redraw() {
+  const focused = document.activeElement.closest("details")?.dataset.name;
+  const scrolls = [...document.querySelectorAll(".scroll")].map(n => n.scrollLeft);
+  render();
+  document.querySelectorAll(".scroll").forEach((n, i) => { n.scrollLeft = scrolls[i] ?? 0; });
+  if (focused) [...document.querySelectorAll("details")].find(n => n.dataset.name === focused)
+    ?.querySelector("summary").focus({preventScroll: true});
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("api/status");
+    if (!response.ok) throw new Error(response.status);
+    data = await response.json();
+    lost = false;
+  } catch { lost = true; if (!data) $("updated").textContent = "Cannot reach Rollcall, retrying"; }
+  redraw();
+  setTimeout(refresh, data?.updated ? 1000 * Math.min(10, data.interval) : 1000);
+}
+$("filter").addEventListener("input", render);
+$("view").addEventListener("click", () => {
+  inventory = !inventory;
+  $("view").setAttribute("aria-pressed", inventory);
+  render();
+});
+$("counts").addEventListener("click", e => {
+  const s = e.target.closest("button")?.dataset.status;
+  if (!s) return;
+  only = only === s ? null : s;
+  render();
+  $("counts").querySelector(`[data-status=${s}]`)?.focus();
+});
+refresh();
+</script>
+</body>
+</html>
