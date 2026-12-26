@@ -127,6 +127,11 @@ Leave out anything about a real network; this file is public.
   An inventory describes a private network, so only the example belongs here.
 - **By:** Owner, 2026-12-26
 
+### No server names or personal information, unless it has to be public
+- **Why:** nothing should be exposed that doesn't need to be. This covers code, commits, pull
+  requests and this file, so examples use made-up names and reserved addresses.
+- **By:** Owner, 2026-12-26
+
 ### GitHub rather than GitLab
 - **Why:** code scanning, secret scanning and push protection are free for public repositories.
   GitLab's fuller scanning needs a paid plan.
