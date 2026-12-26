@@ -31,11 +31,36 @@ It needs Python 3.10+, so Raspberry Pi OS Bookworm or later.
 
 The page is then at `http://<its address>:8420` for everyone on the network. There is no login,
 and the page shows hosts, notes and info. Leave out `--lan` to keep it on that machine only and
-reach it with `ssh -L 8420:localhost:8420 yourserver` or a reverse proxy.
+reach it with `ssh -L 8420:localhost:8420 yourserver`, or over HTTPS with a login as below.
 
 After that, edit `/etc/rollcall/inventory.yaml`, then check it with `sudo rollcall validate`.
 Changes are picked up without a restart. To update Rollcall, run `git pull` in the folder and then
 the same `install.sh` command. Your inventory and history are kept.
+
+## HTTPS and a login
+
+Install without `--lan`, then:
+
+    sudo ./https.sh                         # add DNS names for the page, if it has any
+
+This puts nginx in front of Rollcall on port 443 and asks you to choose a password for the user
+`rollcall`. Rollcall itself stays on 127.0.0.1. The certificate is self-signed, so your browser
+warns about it until you trust it. First compare its SHA-256 fingerprint with the one printed.
+
+- **Firefox**: it can't import this certificate as trusted, because it isn't a certificate
+  authority. On the warning, open **Advanced**, view the certificate to compare the fingerprint,
+  then accept the risk to add an exception.
+- **Other browsers**: copy `/etc/nginx/rollcall.crt` to your computer and add it to the system's
+  trusted certificates.
+
+Afterwards:
+
+- Reserve the machine's address in your router. For a new address or name, or when the certificate
+  expires after 825 days, run `https.sh` again and trust the new certificate.
+- To change the password, delete `/etc/nginx/rollcall.htpasswd` and run `https.sh` again.
+- To remove it: `sudo rm /etc/nginx/sites-enabled/rollcall && sudo systemctl restart nginx`.
+
+An SSH tunnel is still tighter: it needs a key rather than a password, and opens no extra port.
 
 ## Security
 
@@ -50,7 +75,9 @@ the same `install.sh` command. Your inventory and history are kept.
 - **This repository**: GitHub scans the code with CodeQL and watches for leaked secrets and
   vulnerable dependencies. It cannot see the packages on your machine; system updates cover those.
 - **Service**: it runs as its own user, with no privilege beyond sending pings.
-- **No login or HTTPS**: with `--lan`, anyone on the network can read the page.
+- **No login or HTTPS** with `--lan`: anyone on the network can read the page. `https.sh` adds both,
+  but anyone on the network can still reach the login prompt. nginx slows password guessing
+  and answers private addresses only.
 
 ## Statuses
 

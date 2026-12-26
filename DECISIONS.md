@@ -109,6 +109,22 @@ Leave out anything about a real network; this file is public.
 - **Why:** inferred: it limits what a flaw in Rollcall could reach.
 - **By:** Claude, 2026-12-26
 
+### HTTPS and a login through nginx, as an option
+- **Why:** the owner wanted to open the page without an SSH tunnel. Claude chose nginx because Debian's
+  Caddy is old and has no built-in rate limit. It is weaker than a tunnel: the login prompt is
+  reachable from the network, and a password is weaker than a key.
+- **By:** Owner for the proxy, Claude for the rest, 2026-12-26
+
+### A self-signed certificate that is not a certificate authority
+- **Why:** it needs no outside service or stored DNS credential, and a computer that trusts it trusts
+  this page only. The cost is trusting it once on each computer.
+- **By:** Claude, 2026-12-26
+
+### nginx proves a login to Rollcall with a shared key
+- **Why:** a request that reaches Rollcall's own port directly has not passed the login, and a user name
+  header alone could be forged there. Reading the page does not need the key.
+- **By:** Claude, 2026-12-26
+
 ## Patch levels
 
 ### Ask Debian and Ubuntu machines directly
@@ -159,8 +175,4 @@ Leave out anything about a real network; this file is public.
 
 ## Open
 
-- **HTTPS and a login through nginx.** On the `https-proxy` branch, not merged. The owner asked for a
-  reverse proxy to avoid needing an SSH tunnel. Claude chose nginx because Debian's Caddy is old and
-  has no built-in rate limit. It is weaker than a tunnel: the login prompt is reachable from the
-  network, and a password is weaker than a key.
 - **License.** None yet, so the code can be read but not legally reused. MIT was suggested.
