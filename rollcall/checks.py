@@ -60,7 +60,7 @@ class Check:
         """Shown on the page, so without the arguments and URLs that can carry credentials."""
         if self.name == "command":
             return " ".join([self.name, *shlex.split(str(self.options["line"]))[:1]])
-        if "url" in self.options:
+        if "url" in self.options or "key" in self.options:
             return self.name
         return " ".join([self.name, *(str(v) for v in self.options.values())])
 
@@ -175,6 +175,19 @@ def http(device: Device, url: str = "https://{host}/", status: int | None = None
     if answered != status if status else answered >= 400:
         raise CheckFailed(f"HTTP {answered}")
     return f"HTTP {answered}"
+
+
+@check
+def patches(device: Device, key: str = "/var/lib/rollcall/.ssh/patch-status") -> str:
+    """No security update or reboot is waiting. Set the machine up with patch-status.sh first."""
+    # The host keys enroll recorded sit beside the key, so this works whoever runs it.
+    known_hosts = os.path.join(os.path.dirname(key), "known_hosts")
+    code, output = run(device, *SSH, "-o", f"UserKnownHostsFile={known_hosts}",
+                       "-o", "IdentitiesOnly=yes", "-i", key, "--",
+                       f"patch-status@{device.host}")
+    if code:
+        raise CheckFailed(last_line(output) or f"ssh exited {code}")
+    return last_line(output)
 
 
 @check

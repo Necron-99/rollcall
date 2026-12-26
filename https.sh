@@ -47,6 +47,14 @@ fi
 chown root:www-data /etc/nginx/rollcall.htpasswd
 chmod 640 /etc/nginx/rollcall.htpasswd
 
+# A key shared by nginx and Rollcall, so Rollcall can tell a request that passed the login.
+if [ ! -s /etc/rollcall/proxy.key ]; then
+    openssl rand -hex 32 > /etc/rollcall/proxy.key
+fi
+chown root:rollcall /etc/rollcall/proxy.key
+chmod 640 /etc/rollcall/proxy.key
+printf 'proxy_set_header X-Rollcall-Key %s;\n' "$(cat /etc/rollcall/proxy.key)" > /etc/nginx/rollcall-key.conf
+
 # Self-signed and not a certificate authority: a computer that trusts it trusts this page only.
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -days 825 \
     -subj "/CN=$host" -addext "subjectAltName=$names" -addext "basicConstraints=critical,CA:FALSE" \

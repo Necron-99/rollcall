@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections.abc import Iterable
 from typing import Any
 
 KEEP_EVENTS_SECONDS = 90 * 86400
@@ -41,9 +43,10 @@ class Store:
         rows = self.db.execute("SELECT device, status, since, last_seen FROM state")
         return {d: {"status": s, "since": since, "last_seen": seen} for d, s, since, seen in rows}
 
-    def events(self, limit: int = 30) -> list[dict[str, Any]]:
-        """Recent changes, newest first. The first sighting of a device is not a change."""
+    def events(self, devices: Iterable[str], limit: int = 30) -> list[dict[str, Any]]:
+        """Recent changes to these devices, newest first. A first sighting is not a change."""
         rows = self.db.execute(
             "SELECT at, device, old, new, detail FROM events WHERE old IS NOT NULL "
-            "ORDER BY at DESC, rowid DESC LIMIT ?", (limit,))
+            "AND device IN (SELECT value FROM json_each(?)) "
+            "ORDER BY at DESC, rowid DESC LIMIT ?", (json.dumps(list(devices)), limit))
         return [dict(zip(("at", "device", "old", "new", "detail"), row)) for row in rows]
