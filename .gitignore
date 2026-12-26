@@ -1,6 +1,7 @@
 # The real inventory describes a private network. Only the example belongs in git.
 /inventory*.yaml
 !/inventory.example.yaml
+/backups/
 
 *.db
 *.zip

@@ -26,13 +26,18 @@ install -d -m 755 /opt/rollcall/rollcall
 install -m 644 rollcall/*.py rollcall/index.html /opt/rollcall/rollcall/
 cat > /usr/local/bin/rollcall <<'EOF'
 #!/bin/sh
-cd /opt/rollcall && exec /usr/bin/python3 -m rollcall -i /etc/rollcall/inventory.yaml "$@"
+cd /opt/rollcall || exit
+# Never as root: the inventory can name commands to run, and the page may be allowed to edit it.
+[ "$(id -u)" != 0 ] || exec runuser -u rollcall -- "$0" "$@"
+exec /usr/bin/python3 -m rollcall -i /etc/rollcall/inventory.yaml "$@"
 EOF
 chmod 755 /usr/local/bin/rollcall
 
 [ -f /etc/rollcall/inventory.yaml ] || install -D -m 644 inventory.yaml /etc/rollcall/inventory.yaml
 chown root:rollcall /etc/rollcall/inventory.yaml
-chmod 640 /etc/rollcall/inventory.yaml
+# editing.sh makes it writable for the service; an update keeps that.
+[ -f /etc/systemd/system/rollcall.service.d/editing.conf ] && mode=660 || mode=640
+chmod "$mode" /etc/rollcall/inventory.yaml
 rollcall validate
 
 install -m 644 rollcall.service /etc/systemd/system/rollcall.service

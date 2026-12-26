@@ -64,7 +64,24 @@ tbody th { font-weight: 650; }
 tbody tr { border-top: 1px solid var(--line); }
 .notes { white-space: normal; min-width: 14rem; }
 .missing { color: var(--warn); }
+dialog { width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 1.1rem;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog h2 { margin-top: 0; }
+.field, .fact { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .5rem 1rem;
+  align-items: center; margin-top: .5rem; }
+.field > span { color: var(--muted); }
+select, textarea { font: inherit; color: inherit; background: var(--surface); min-width: 0;
+  border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; min-height: 2.5rem; }
+dialog input { min-width: 0; }
+::placeholder { color: var(--muted); opacity: 1; }
+.edit { margin: 0 .8rem .9rem; }
+#error { color: var(--down); white-space: pre-wrap; }
+#error:empty { display: none; }
+#remove { margin-left: auto; color: var(--down); }
 @media (max-width: 40rem) {
+  .field { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  .fact { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .5rem; }
   summary, .event { grid-template-columns: minmax(0, 1fr) auto; }
   summary > .status, .event > .status { grid-column: 1; grid-row: 2; }
   summary > .name, .event > .name { grid-column: 1; grid-row: 1; }
@@ -79,10 +96,23 @@ tbody tr { border-top: 1px solid var(--line); }
 <div class="controls">
   <input id="filter" type="search" placeholder="Filter by name, host, type or info" aria-label="Filter devices">
   <button type="button" id="view" aria-pressed="false">Inventory</button>
+  <button type="button" id="add" hidden>Add device</button>
   <span id="counts" class="controls" style="margin:0"></span>
 </div>
 <main id="devices"></main>
 <section id="events"></section>
+<dialog id="editor" aria-labelledby="editor-title"><form id="form">
+  <h2 id="editor-title"></h2>
+  <div id="fields"></div>
+  <h2 style="margin:1.25rem 0 0">Info</h2>
+  <div id="facts"></div>
+  <div class="controls"><button type="button" id="more">Add info</button></div>
+  <p id="error" role="alert"></p>
+  <div class="controls">
+    <button id="save">Save</button><button type="button" id="cancel">Cancel</button>
+    <button type="button" id="remove">Remove device</button>
+  </div>
+</form></dialog>
 
 <script>
 "use strict";
@@ -91,7 +121,8 @@ const GLYPH = {down: "✕", degraded: "▲", unknown: "?", unreachable: "⊘",
 const $ = id => document.getElementById(id);
 const FINE = new Set(["up", "maintenance", "unmonitored"]);
 const open = new Set();
-let data = null, only = null, lost = false, inventory = false;
+let timer = null, soon = 0;   // soon: how many refreshes to do quickly, after an edit
+let data = null, only = null, lost = false, inventory = false, editable = false;
 
 // Text always goes in as text nodes, so inventory contents are never parsed as HTML.
 function el(tag, props = {}, ...children) {
@@ -127,7 +158,7 @@ function deviceRow(d) {
     el("summary", {}, status(d.status), el("strong", {className: "name"}, d.name),
       el("span", {className: "detail muted"}, d.detail),
       el("span", {className: "time muted", title: "Time in this status"}, ago(d.since))),
-    list);
+    list, editable ? el("button", {type: "button", className: "edit", onclick: () => openEditor(d)}, "Edit") : null);
   row.dataset.name = d.name;
   row.addEventListener("toggle", () => row.open ? open.add(d.name) : open.delete(d.name));
   return row;
@@ -233,7 +264,9 @@ async function refresh() {
     lost = false;
   } catch { lost = true; if (!data) $("updated").textContent = "Cannot reach Rollcall, retrying"; }
   redraw();
-  setTimeout(refresh, data?.updated ? 1000 * Math.min(10, data.interval) : 1000);
+  clearTimeout(timer);
+  timer = setTimeout(refresh, data?.updated && !soon ? 1000 * Math.min(10, data.interval) : 1000);
+  if (soon) soon--;
 }
 $("filter").addEventListener("input", render);
 $("view").addEventListener("click", () => {
@@ -248,6 +281,105 @@ $("counts").addEventListener("click", e => {
   render();
   $("counts").querySelector(`[data-status=${s}]`)?.focus();
 });
+
+// Editing. The server refuses it unless it is turned on and the page came through the login, so
+// asking for the form's contents also tells whether to offer it.
+async function editApi(request) {
+  const response = await fetch("api/edit", request && {method: "POST", body: JSON.stringify(request),
+    headers: {"Content-Type": "application/json"}});
+  const answer = await response.json().catch(() => ({error: `Rollcall answered ${response.status}. Try again.`}));
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+let editing = null;   // {version, group, name}; no name while adding
+
+function field(label, control) {
+  return el("label", {className: "field"}, el("span", {}, label), control);
+}
+function choice(name, options, value, blank) {
+  const all = blank == null ? options : ["", ...options];
+  if (value && !all.includes(value)) all.push(value);
+  const node = el("select", {name}, ...all.map(o => el("option", {value: o}, o || blank)));
+  node.value = value;
+  return node;
+}
+function factRow(key = "", value = "", inherited = "") {
+  const known = key !== "";
+  const name = el("input", {value: key, readOnly: known, placeholder: "Name", ariaLabel: "Info name"});
+  return el("div", {className: "fact"}, name,
+    el("input", {value, placeholder: inherited, ariaLabel: known ? key : "Info value"}));
+}
+async function openEditor(d) {
+  let form;
+  try { form = await editApi(); } catch (e) { return showNotice(e.message); }
+  const own = d ? form.devices[d.name] : {type: "", host: "", parent: "", maintenance: "", url: "", notes: "", info: {}};
+  if (!own) return showNotice(`${d.name} is no longer in the inventory.`);
+  if (!d && !form.groups.length) return showNotice("The inventory has no groups yet. Add the first one in the file.");
+  editing = {version: form.version, group: d?.group, name: d?.name ?? null};
+  const inherited = (key, none) => d && !own[key] && d[key] ? `${d[key]} (inherited)` : none;
+  const text = (name, more) => el("input", {name, value: own[name] ?? "", autocomplete: "off", ...more});
+  $("editor-title").textContent = d ? `Edit ${d.name}` : "Add device";
+  $("fields").replaceChildren(
+    ...(d ? [] : [field("Group", choice("group", form.groups, form.groups[0]))]),
+    field("Name", el("input", {name: "name", value: d?.name ?? "", required: true, autocomplete: "off"})),
+    field("Type", choice("type", form.types, own.type, inherited("type", "From the group"))),
+    field("Host", text("host", {placeholder: d && !own.host ? `${d.host} (the name)` : "Address, or empty to use the name"})),
+    field("Behind", choice("parent", Object.keys(form.devices).filter(n => n !== d?.name), own.parent,
+      inherited("parent", "From the group, or nothing"))),
+    field("Link", text("url", {placeholder: inherited("url", "https://")})),
+    field("Maintenance", text("maintenance", {placeholder: inherited("maintenance", "Reason, while being worked on")})),
+    field("Notes", el("textarea", {name: "notes", value: own.notes, rows: 2, placeholder: inherited("notes", "")})));
+  const keys = d ? [...new Set([...Object.keys(own.info), ...d.missing_info, ...Object.keys(d.info)])] : [];
+  $("facts").replaceChildren(...keys.map(k => factRow(k, own.info[k] ?? "",
+    d.missing_info.includes(k) ? "missing" : !own.info[k] && d.info[k] != null ? `${d.info[k]} (inherited)` : "")));
+  if (!d) $("facts").append(factRow());
+  $("error").textContent = "";
+  $("remove").hidden = !d;
+  $("remove").textContent = "Remove device";
+  $("editor").showModal();
+}
+function showNotice(message) {
+  $("banners").replaceChildren(el("p", {className: "banner"}, message));
+}
+async function save(device) {
+  $("error").textContent = "";
+  const buttons = $("editor").querySelectorAll("button");
+  buttons.forEach(b => { b.disabled = true; });
+  try {
+    await editApi({...editing, device});
+    if (device && editing.name && open.delete(editing.name)) open.add(device.name);
+    $("editor").close();
+    soon = 5;
+    refresh();
+  } catch (e) {
+    $("error").textContent = e instanceof TypeError ? "Cannot reach Rollcall. Nothing was confirmed as saved." : e.message;
+  } finally { buttons.forEach(b => { b.disabled = false; }); }
+}
+$("add").addEventListener("click", () => openEditor(null));
+$("cancel").addEventListener("click", () => $("editor").close());
+$("more").addEventListener("click", () => {
+  const row = factRow();
+  $("facts").append(row);
+  row.firstChild.focus();
+});
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const {group, ...device} = Object.fromEntries(new FormData($("form")));
+  if (group) editing.group = group;
+  const facts = [...$("facts").children].map(row => [...row.children].map(i => i.value))
+    .filter(([k, v]) => k.trim() || v.trim());
+  const names = facts.map(([k]) => k.trim());
+  if (names.includes("") || new Set(names).size < names.length) {
+    $("error").textContent = "Every piece of info needs its own name.";
+    return;
+  }
+  save({...device, notes: device.notes.replaceAll("\r\n", "\n"), info: Object.fromEntries(facts)});
+});
+$("remove").addEventListener("click", () => {
+  if ($("remove").textContent === "Remove device") $("remove").textContent = `Really remove ${editing.name}?`;
+  else save(null);
+});
+editApi().then(() => { editable = true; $("add").hidden = false; redraw(); }, () => {});
 refresh();
 </script>
 </body>

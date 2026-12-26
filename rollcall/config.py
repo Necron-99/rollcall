@@ -78,7 +78,7 @@ _SECRET_TEXT = re.compile(
 MAX_INTERVAL = 299  # seconds; checks always start less than 5 minutes apart
 
 
-class _StrictLoader(yaml.SafeLoader):
+class StrictLoader(yaml.SafeLoader):
     """PyYAML silently keeps the last of two identical keys. Refuse them instead."""
 
     def construct_mapping(self, node, deep=False):
@@ -106,8 +106,15 @@ def _refuse_secrets(value: Any, where: str = "inventory") -> None:
 
 def load(path: str | Path) -> Inventory:
     try:
-        raw = yaml.load(Path(path).read_text(encoding="utf-8"), _StrictLoader)
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        return parse(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(str(exc)) from None
+
+
+def parse(text: str) -> Inventory:
+    try:
+        raw = yaml.load(text, StrictLoader)
+    except yaml.YAMLError as exc:
         raise ConfigError(str(exc)) from None
 
     _refuse_secrets(raw)

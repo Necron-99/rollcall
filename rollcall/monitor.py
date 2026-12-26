@@ -73,6 +73,8 @@ class Monitor:
         self.store = store
         self.inventory: Inventory = load(path)
         self.config_error: str | None = None
+        self.file_lock = threading.Lock()  # held while the page reads or writes the inventory
+        self.hurry = threading.Event()     # set to start the next cycle without waiting
         self.snapshot: dict[str, Any] = self._snapshot({}, {}, None)
 
     def cycle(self) -> dict[str, Any]:
@@ -94,11 +96,12 @@ class Monitor:
     def run(self, stop: threading.Event) -> None:
         while not stop.is_set():
             started = time.monotonic()
+            self.hurry.clear()
             try:
                 self.cycle()
             except Exception:
                 log.exception("cycle failed")
-            stop.wait(max(1.0, self.inventory.interval - (time.monotonic() - started)))
+            self.hurry.wait(max(1.0, self.inventory.interval - (time.monotonic() - started)))
 
     @property
     def stale(self) -> bool:
@@ -109,7 +112,8 @@ class Monitor:
     def _reload(self) -> None:
         """Pick up edits. A broken file keeps the last good inventory running."""
         try:
-            self.inventory, error = load(self.path), None
+            with self.file_lock:
+                self.inventory, error = load(self.path), None
         except ConfigError as exc:
             error = str(exc)
         if error and error != self.config_error:

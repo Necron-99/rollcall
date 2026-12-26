@@ -8,7 +8,8 @@ User=rollcall
 StateDirectory=rollcall
 WorkingDirectory=/opt/rollcall
 Environment=ROLLCALL_HOST=127.0.0.1
-ExecStart=/usr/bin/python3 -m rollcall -i /etc/rollcall/inventory.yaml serve --host ${ROLLCALL_HOST} --db /var/lib/rollcall/rollcall.db
+Environment=ROLLCALL_OPTIONS=
+ExecStart=/usr/bin/python3 -m rollcall -i /etc/rollcall/inventory.yaml serve --host ${ROLLCALL_HOST} --db /var/lib/rollcall/rollcall.db $ROLLCALL_OPTIONS
 Restart=on-failure
 NoNewPrivileges=yes
 # All that ping needs, and nothing more

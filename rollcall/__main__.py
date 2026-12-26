@@ -5,8 +5,10 @@ import logging
 import signal
 import sys
 import threading
+from pathlib import Path
 
 from .config import ConfigError, load
+from .edit import Editor
 from .monitor import PROBLEMS, STATUSES, Monitor
 from .store import Store
 from .web import make_server
@@ -32,7 +34,8 @@ def once(args) -> int:
 
 def serve(args) -> int:
     monitor = Monitor(args.inventory, Store(args.db))
-    server = make_server(monitor, args.host, args.port)
+    editor = Editor(monitor, Path(args.db).parent / "backups") if args.edit_key else None
+    server = make_server(monitor, args.host, args.port, editor, args.edit_key)
     stop = threading.Event()
     threading.Thread(target=monitor.run, args=(stop,), daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
@@ -44,6 +47,7 @@ def serve(args) -> int:
         pass
     finally:
         stop.set()
+        monitor.hurry.set()
     return 0
 
 
@@ -58,6 +62,8 @@ def main() -> int:
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8420)
     server.add_argument("--db", default="rollcall.db")
+    server.add_argument("--edit-key", type=Path, metavar="FILE",
+                        help="let requests carrying the key in this file edit the inventory")
     server.set_defaults(func=serve)
     args = parser.parse_args()
 

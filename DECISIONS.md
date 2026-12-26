@@ -41,7 +41,8 @@ Leave out anything about a real network; this file is public.
 
 ### Read-only page
 - **Why:** not recorded.
-- **By:** Claude, 2026-12-26
+- **By:** Claude, 2026-12-26. Replaced by optional editing, see [Editing on the page](#editing-on-the-page).
+  It is still the default.
 
 ### Roll groups up while they are fine, and open them when something is wrong
 - **Why:** the owner asked for groups that roll up, to shorten the page. A problem must not be hidden
@@ -123,6 +124,49 @@ Leave out anything about a real network; this file is public.
 ### nginx proves a login to Rollcall with a shared key
 - **Why:** a request that reaches Rollcall's own port directly has not passed the login, and a user name
   header alone could be forged there. Reading the page does not need the key.
+- **By:** Claude, 2026-12-26
+
+## Editing on the page
+
+### Add, change, rename and remove devices on the page
+- **Why:** the owner asked for basic editing of the inventory through the page. Claude read "basic" as
+  devices and their details. Groups, types and moving a device between groups stay in the file,
+  because they change what many devices inherit.
+- **By:** Owner for editing, Claude for the scope, 2026-12-26
+
+### Never edit checks or `via` on the page
+- **Why:** a `command` check runs a program, and `via` picks where it runs. Whoever got hold of the
+  page's password could otherwise run commands on the Rollcall machine. For the same reason a host set
+  on the page can only have letters, digits and `. : _ -`, as a `command` check may pass it to a shell.
+- **By:** Claude, 2026-12-26
+
+### Off until `editing.sh on`, and only through the login
+- **Why:** without a login, anyone who can reach the page could edit. Rollcall accepts an edit only with
+  the key nginx adds after the login, so its own port stays read-only. It also requires that the
+  request comes from its own page, because browsers send a saved login along with requests other
+  websites start.
+- **By:** Claude, 2026-12-26
+
+### The YAML file stays the only source of truth
+- **Why:** the owner also edits it by hand. A database or a second file would let the two disagree. A
+  save is refused if the file changed since the form was opened.
+- **By:** Owner for the file as the source of truth, Claude for the rest, 2026-12-26
+
+### Replace only the changed text, with PyYAML's positions
+- **Why:** writing the whole file back with PyYAML would drop every comment. A library that keeps them
+  (ruamel.yaml) is one more dependency and can still reflow the file. Each result is loaded again
+  and must equal the old contents plus the change, or nothing is saved.
+- **By:** Claude, 2026-12-26
+
+### Write the file in place, after copying it to a backup
+- **Why:** replacing it atomically would need write access to its folder, where the service could then
+  swap files that root uses. The cost is that a power cut during a save can damage the file, which is
+  why the backup is written first. Why 50 backups: enough to undo a bad day, and they are small.
+- **By:** Claude, 2026-12-26
+
+### `sudo rollcall` runs as the `rollcall` user
+- **Why:** the service may now be able to write the inventory, and the inventory can name commands. Run
+  as root, a flaw in the service would become control of the machine.
 - **By:** Claude, 2026-12-26
 
 ## Patch levels

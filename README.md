@@ -4,7 +4,8 @@ An inventory of the equipment you are responsible for, and whether each piece is
 It runs inside your network. Python 3.10+ on Linux; PyYAML is the only Python dependency.
 
 The inventory is one YAML file. It describes your network, so keep it out of public repositories;
-`.gitignore` already leaves `inventory.yaml` out of this one. The page is read-only.
+`.gitignore` already leaves `inventory.yaml` out of this one. The page is read-only unless you
+[turn editing on](#editing-on-the-page).
 
 [DECISIONS.md](DECISIONS.md) records why it works the way it does.
 
@@ -55,6 +56,23 @@ with the one printed.
 
 An SSH tunnel is still tighter: it needs a key rather than a password, and opens no extra port.
 
+## Editing on the page
+
+Off by default. Once the login above works:
+
+    sudo ./editing.sh on                    # or: off
+
+**Add device** and an **Edit** button in each device's details then appear for anyone signed in. You
+can add, change, rename and remove devices. A rename also updates the devices behind it, but starts
+the device's history afresh. Groups, types, checks, `via` and moving a device to another group stay
+in the file, which you can keep editing by hand. Only the changed values are rewritten, so comments
+and layout survive.
+
+Each save first copies the file to `/var/lib/rollcall/backups`, which holds the last 50. To go back:
+
+    sudo ls /var/lib/rollcall/backups
+    sudo cp /var/lib/rollcall/backups/<file> /etc/rollcall/inventory.yaml
+
 ## Security
 
 - **Secrets**: the page shows the inventory, so keep credentials out of it. Rollcall refuses an
@@ -67,7 +85,10 @@ An SSH tunnel is still tighter: it needs a key rather than a password, and opens
   security updates automatic.
 - **This repository**: GitHub scans the code with CodeQL and watches for leaked secrets and
   vulnerable dependencies. It cannot see the packages on your machine; system updates cover those.
-- **Service**: it runs as its own user, with no privilege beyond sending pings.
+- **Service**: it runs as its own user, with no privilege beyond sending pings. With editing on, it can
+  also write `inventory.yaml`, and nothing else beside it.
+- **Editing**: needs the login. The page cannot set checks or `via`, so it cannot be used to run
+  commands. Whoever has the password can point the existing checks at other addresses, though.
 - **No login or HTTPS** with `--lan`: anyone on the network can read the page. `https.sh` adds both,
   but anyone on the network can still reach the login prompt. nginx slows password guessing
   and answers private addresses only.

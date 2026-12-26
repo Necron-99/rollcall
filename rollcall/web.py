@@ -1,16 +1,26 @@
-"""Read-only web page, JSON API and Prometheus metrics."""
+"""Web page, JSON API and Prometheus metrics.
+
+Everything is read-only, except that a request which proves it came through the login can edit
+the inventory, if that is turned on.
+"""
 
 from __future__ import annotations
 
 import csv
+import hmac
 import io
 import json
+import logging
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .edit import Conflict, EditError, Editor
 from .monitor import STATUSES, Monitor
 
+log = logging.getLogger("rollcall")
+
+MAX_BODY = 65536  # bytes, the same as in nginx.conf
 PAGE = Path(__file__).with_name("index.html")
 
 
@@ -62,14 +72,61 @@ ROUTES = {"/": _page, "/inventory.csv": _csv, "/api/status": _status,
           "/metrics": _metrics, "/healthz": _health}
 
 
-def make_server(monitor: Monitor, host: str, port: int) -> ThreadingHTTPServer:
+def _problem(code: int, message: str):
+    return code, "application/json", json.dumps({"error": message})
+
+
+def make_server(monitor: Monitor, host: str, port: int, editor: Editor | None = None,
+                key_file: Path | None = None) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # seconds, so idle connections cannot pile up
         server_version, sys_version = "Rollcall", ""
 
         def do_GET(self):
-            route = ROUTES.get(self.path.split("?")[0])
-            code, kind, body = route(monitor) if route else (404, "text/plain", "not found\n")
+            path = self.path.split("?")[0]
+            if path == "/api/edit":
+                return self._answer(*self._edit(lambda: editor.form()))
+            route = ROUTES.get(path)
+            self._answer(*(route(monitor) if route else (404, "text/plain", "not found\n")))
+
+        def do_POST(self):
+            length = self.headers.get("Content-Length", "")
+            if not length.isdecimal() or int(length) > MAX_BODY:
+                return self._answer(*_problem(413, "The request is too large."))
+            body = self.rfile.read(int(length))
+            if self.path != "/api/edit":
+                return self._answer(404, "text/plain", "not found\n")
+            # Browsers send a saved login along with requests that other websites start.
+            if (self.headers.get("Origin") != f"https://{self.headers.get('Host')}"
+                    or self.headers.get("Content-Type") != "application/json"):
+                return self._answer(*_problem(403, "Only Rollcall's own page can edit."))
+            self._answer(*self._edit(lambda: editor.save(json.loads(body))))
+
+        def _logged_in(self) -> bool:
+            """nginx adds the key after the login. Without it, a request came some other way."""
+            try:
+                key = key_file.read_bytes().strip()
+            except OSError:
+                return False
+            sent = self.headers.get("X-Rollcall-Key", "").encode("latin-1", "replace")
+            return len(key) >= 32 and hmac.compare_digest(sent, key)
+
+        def _edit(self, action):
+            if not editor or not self._logged_in():
+                return _problem(403, "Editing is off, or this page was not opened through the login.")
+            try:
+                return 200, "application/json", json.dumps(action())
+            except Conflict as exc:
+                return _problem(409, str(exc))
+            except EditError as exc:
+                return _problem(422, str(exc))
+            except ValueError:
+                return _problem(400, "The request could not be read.")
+            except OSError as exc:
+                log.error("inventory not saved: %s", exc)
+                return _problem(500, "The file could not be read or written. The log says why.")
+
+        def _answer(self, code: int, kind: str, body: str) -> None:
             data = body.encode()
             self.send_response(code)
             self.send_header("Content-Type", kind)
@@ -79,7 +136,7 @@ def make_server(monitor: Monitor, host: str, port: int) -> ThreadingHTTPServer:
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; connect-src 'self'; img-src data:; "
                              "style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                             "frame-ancestors 'none'")
+                             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(data)
 
