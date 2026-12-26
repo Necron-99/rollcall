@@ -44,9 +44,16 @@ Install without `--lan`, then:
     sudo ./https.sh                         # add DNS names for the page, if it has any
 
 This puts nginx in front of Rollcall on port 443 and asks you to choose a password for the user
-`rollcall`. Rollcall itself stays on 127.0.0.1. The certificate is self-signed, so copy
-`/etc/nginx/rollcall.crt` to your computer and trust it there, after comparing its fingerprint
-with the one printed.
+`rollcall`. Rollcall itself stays on 127.0.0.1. The certificate is self-signed, so your browser
+warns about it until you trust it. First compare its SHA-256 fingerprint with the one printed.
+
+- **Firefox**: it can't import this certificate as trusted, because it isn't a certificate
+  authority. On the warning, open **Advanced**, view the certificate to compare the fingerprint,
+  then accept the risk to add an exception.
+- **Other browsers**: copy `/etc/nginx/rollcall.crt` to your computer and add it to the system's
+  trusted certificates.
+
+Afterwards:
 
 - Reserve the machine's address in your router. For a new address or name, or when the certificate
   expires after 825 days, run `https.sh` again and trust the new certificate.
