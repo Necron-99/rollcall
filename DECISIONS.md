@@ -128,7 +128,8 @@ Leave out anything about a real network; this file is public.
 - **By:** Owner, 2026-12-26
 
 ### No server names or personal information, unless it has to be public
-- **Why:** nothing should be exposed that doesn't need to be. This covers code, commits, pull
+- **Why:** nothing should be exposed that doesn't need to be. The owner's name is already public
+  record, so it is the one exception. This covers code, commits, pull
   requests and this file, so examples use made-up names and reserved addresses.
 - **By:** Owner, 2026-12-26
 
