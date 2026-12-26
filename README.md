@@ -192,3 +192,8 @@ Rollcall sends no alerts itself.
 ## Tests
 
     python -m unittest
+
+## License
+
+[MIT Non-AI](LICENSE): reuse it freely, but not to train AI or in a dataset for that. It is not a
+standard open source license.
