@@ -96,6 +96,26 @@ or add a function to `rollcall/checks.py`. Its arguments become the YAML options
 
 used as `- dns: example.internal`. Checks that go through `run()` also work with `via`.
 
+## Patch levels
+
+`patches` passes when a Debian or Ubuntu machine has no security update or reboot waiting and has
+refreshed its package lists in the last 3 days. Otherwise the machine shows as degraded, with the
+reason. It covers apt packages only, not container images, snaps or firmware.
+
+Set the machines up from the Rollcall machine, as your normal user, using the addresses in your
+inventory. You need a login with sudo on each:
+
+    ./patch-status.sh enroll you@192.0.2.11 you@192.0.2.12
+
+Then add the check to their type or group:
+
+    server: {checks: [ping], extra_checks: [patches]}
+
+Rollcall gets one SSH key. On each machine it belongs to an unprivileged user, works only from
+Rollcall's address, and can only print one line of status, so give the Rollcall machine a fixed
+address. Each check is one SSH login in the machine's log. `sudo patch-status uninstall` on a
+machine undoes all of it.
+
 ## Networks you can only reach through a jump host
 
 Set `via: user@host` on a group. The checks then run on that host over SSH, so it needs
