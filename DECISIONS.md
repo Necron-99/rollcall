@@ -43,6 +43,17 @@ Leave out anything about a real network; this file is public.
 - **Why:** not recorded.
 - **By:** Claude, 2026-12-26
 
+### Roll groups up while they are fine, and open them when something is wrong
+- **Why:** the owner asked for groups that roll up, to shorten the page. A problem must not be hidden
+  by that, so a group with one opens by itself, and its heading names the problem even if it is
+  closed by hand. That choice is kept in the browser, because the page is read-only.
+- **By:** Owner for rolling up, Claude for the rest, 2026-12-26
+
+### Leave removed devices out of Recent changes
+- **Why:** the owner wanted devices taken off the inventory to leave the page. Their history stays in
+  the database until it expires, so it returns if the device does.
+- **By:** Owner for the page, Claude for keeping the history, 2026-12-26
+
 ### Keep status history in one SQLite file
 - **Why:** status changes and "last answered" times should survive a restart. Why SQLite: not recorded.
 - **By:** Claude, 2026-12-26

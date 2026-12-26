@@ -64,6 +64,13 @@ the same `install.sh` command. Your inventory and history are kept.
 | up | Every check passed |
 | unmonitored | Has no checks; listed only |
 
+## The page
+
+Each group rolls up to its heading while everything in it is fine, and opens by itself when
+something is down, degraded, unknown or unreachable. Click a heading to choose for yourself; your
+browser remembers. A rolled-up group still shows its problems. Filtering and the Inventory view
+always show everything.
+
 ## The inventory side
 
 `info` holds any facts you want: serial, location, warranty, owner. `required_info` on a type

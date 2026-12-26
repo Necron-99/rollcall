@@ -45,6 +45,12 @@ summary > *, .event > * { min-width: 0; overflow-wrap: anywhere; }
 .status[data-s=down] { color: var(--down); font-weight: 650; }
 .status[data-s=degraded], .status[data-s=unknown] { color: var(--warn); font-weight: 650; }
 .status[data-s=up] { color: var(--up); }
+.group > summary { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: 0; margin: 1.75rem 0 .5rem; }
+.group > summary h2 { margin: 0; }
+.group > summary h2::before { content: "▸"; display: inline-block; width: 1.2rem; color: var(--muted); }
+.group[open] > summary h2::before { content: "▾"; }
+.group > summary .tally { margin-left: auto; }
+.group:not([open]) + .group > summary { margin-top: .9rem; }
 dl { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .25rem 1rem; margin: 0;
   padding: .3rem .8rem .9rem; }
 dt { color: var(--muted); }
@@ -83,6 +89,7 @@ tbody tr { border-top: 1px solid var(--line); }
 const GLYPH = {down: "✕", degraded: "▲", unknown: "?", unreachable: "⊘",
                maintenance: "◆", up: "●", unmonitored: "○"};
 const $ = id => document.getElementById(id);
+const FINE = new Set(["up", "maintenance", "unmonitored"]);
 const open = new Set();
 let data = null, only = null, lost = false, inventory = false;
 
@@ -126,6 +133,33 @@ function deviceRow(d) {
   return row;
 }
 
+// A group is rolled up while all is well and opens by itself when something is wrong.
+// Clicking a heading overrides that, and this browser remembers it.
+const GROUPS_KEY = "rollcall.groups";
+let groupChoice = {};
+try { groupChoice = JSON.parse(localStorage.getItem(GROUPS_KEY)) ?? {}; } catch { /* storage is off */ }
+
+function groupSection(name, all, content, collapsible) {
+  const tally = `${all.filter(d => d.status === "up").length} of ${all.length} up`;
+  if (!collapsible) return el("section", {}, el("h2", {}, name, el("span", {}, tally)), content);
+  const problems = data.statuses.filter(s => !FINE.has(s))
+    .map(s => [s, all.filter(d => d.status === s).length]).filter(([, n]) => n);
+  const automatic = problems.length > 0;
+  const heading = el("summary", {}, el("h2", {}, name),
+    ...problems.map(([s, n]) => el("span", {}, status(s), ` ${n}`)),
+    el("span", {className: "tally muted"}, tally));
+  const node = el("details", {className: "group", open: groupChoice[name] ?? automatic}, heading, content);
+  node.dataset.name = `group/${name}`;
+  heading.addEventListener("click", e => {
+    e.preventDefault();
+    const wanted = !node.open;
+    if (wanted === automatic) delete groupChoice[name]; else groupChoice[name] = wanted;
+    try { localStorage.setItem(GROUPS_KEY, JSON.stringify(groupChoice)); } catch { /* not remembered */ }
+    redraw();
+  });
+  return node;
+}
+
 function inventoryTable(devices) {
   const cell = (d, f) => d.missing_info.includes(f)
     ? el("td", {className: "missing"}, "missing") : el("td", {}, String(d.info[f] ?? ""));
@@ -165,10 +199,9 @@ function render() {
   }
   const rank = d => data.statuses.indexOf(d.status);
   const sections = [...groups].filter(([, g]) => g.shown.length).map(([name, g]) =>
-    el("section", {},
-      el("h2", {}, name, el("span", {}, `${g.all.filter(d => d.status === "up").length} of ${g.all.length} up`)),
-      inventory ? inventoryTable(g.shown)
-        : el("div", {className: "list"}, ...g.shown.sort((a, b) => rank(a) - rank(b)).map(deviceRow))));
+    groupSection(name, g.all, inventory ? inventoryTable(g.shown)
+      : el("div", {className: "list"}, ...g.shown.sort((a, b) => rank(a) - rank(b)).map(deviceRow)),
+      !inventory && !only && !words.length));
   $("devices").replaceChildren(...(sections.length || !data.updated ? sections
     : [el("p", {className: "muted"}, data.devices.length ? "No devices match." : "The inventory has no devices yet.")]));
 
