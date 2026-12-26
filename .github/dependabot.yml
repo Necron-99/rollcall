@@ -6,3 +6,4 @@ updates:
   - package-ecosystem: pip
     directory: /
     schedule: {interval: weekly}
+    versioning-strategy: increase-if-necessary   # >=6 already allows newer versions
