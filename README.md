@@ -6,6 +6,8 @@ It runs inside your network. Python 3.10+ on Linux; PyYAML is the only Python de
 The inventory is one YAML file. It describes your network, so keep it out of public repositories;
 `.gitignore` already leaves `inventory.yaml` out of this one. The page is read-only.
 
+[DECISIONS.md](DECISIONS.md) records why it works the way it does.
+
 ## Try it
 
     sudo apt install python3-yaml
