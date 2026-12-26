@@ -217,6 +217,17 @@ Leave out anything about a real network; this file is public.
 - **Why:** `PyYAML>=6` already allows newer versions, so those pull requests changed nothing.
 - **By:** Claude, 2026-12-26
 
+### MIT Non-AI license
+- **Why:** without a license the code could be read but not legally reused. The owner chose MIT with a
+  ban on AI training over plain MIT; the reason for the ban was not recorded. The cost is that it is
+  not a standard open source license and may be hard to enforce.
+- **Which text:** several licenses go by similar names. This is
+  [NON-AI-MIT](https://github.com/non-ai-licenses/non-ai-licenses/blob/cd9380ffdb12c1749c10c47b8297ae2b18f065cd/NON-AI-MIT),
+  word for word except the copyright line, because its name matches the owner's choice and it limits
+  only training and datasets. [NoAiLicense](https://github.com/28pins/noailicense) also forbids giving
+  the code to an AI tool as input, which would stop others from using one to work on it.
+- **By:** Owner for the license, Claude for the text, 2026-12-26
+
 ## Open
 
-- **License.** None yet, so the code can be read but not legally reused. MIT was suggested.
+Nothing at the moment.
