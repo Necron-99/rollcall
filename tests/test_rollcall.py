@@ -159,6 +159,16 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(checks.parse({"http": {"url": "https://{host}/?k=hunter2"}}).label, "http")
         self.assertEqual(checks.parse({"tcp": 22}).label, "tcp 22")
 
+    def test_patches(self):
+        self.assertEqual(self.outcome("patches", DEVICE, 0, "ok, 2 other updates"),
+                         ("ok", "ok, 2 other updates"))
+        self.assertEqual(self.argv[-1], "patch-status@192.0.2.1")
+        self.assertIn("UserKnownHostsFile=/var/lib/rollcall/.ssh/known_hosts", self.argv)
+        waiting = "3 security updates waiting, 0 other updates"
+        self.assertEqual(self.outcome("patches", DEVICE, 1, waiting), ("failed", waiting))
+        self.assertEqual(self.outcome("patches", DEVICE, 255)[0], "failed")
+        self.assertEqual(checks.parse({"patches": "/some/key"}).label, "patches")
+
     def test_jump_host(self):
         self.assertEqual(self.outcome({"tcp": 22}, VIA, 0)[0], "ok")
         self.assertEqual(self.argv[-2:], ["bastion", "nc -z -w 2 192.0.2.1 22"])
