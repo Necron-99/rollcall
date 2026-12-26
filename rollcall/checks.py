@@ -180,7 +180,10 @@ def http(device: Device, url: str = "https://{host}/", status: int | None = None
 @check
 def patches(device: Device, key: str = "/var/lib/rollcall/.ssh/patch-status") -> str:
     """No security update or reboot is waiting. Set the machine up with patch-status.sh first."""
-    code, output = run(device, *SSH, "-o", "IdentitiesOnly=yes", "-i", key, "--",
+    # The host keys enroll recorded sit beside the key, so this works whoever runs it.
+    known_hosts = os.path.join(os.path.dirname(key), "known_hosts")
+    code, output = run(device, *SSH, "-o", f"UserKnownHostsFile={known_hosts}",
+                       "-o", "IdentitiesOnly=yes", "-i", key, "--",
                        f"patch-status@{device.host}")
     if code:
         raise CheckFailed(last_line(output) or f"ssh exited {code}")

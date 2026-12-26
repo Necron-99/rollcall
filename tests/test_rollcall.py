@@ -163,6 +163,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.outcome("patches", DEVICE, 0, "ok, 2 other updates"),
                          ("ok", "ok, 2 other updates"))
         self.assertEqual(self.argv[-1], "patch-status@192.0.2.1")
+        self.assertIn("UserKnownHostsFile=/var/lib/rollcall/.ssh/known_hosts", self.argv)
         waiting = "3 security updates waiting, 0 other updates"
         self.assertEqual(self.outcome("patches", DEVICE, 1, waiting), ("failed", waiting))
         self.assertEqual(self.outcome("patches", DEVICE, 255)[0], "failed")
