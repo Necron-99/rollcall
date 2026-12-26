@@ -201,6 +201,18 @@ class MonitorTest(InventoryCase):
         self.assertIsNone(again["config_error"])
         self.assertEqual(again["devices"][0]["since"], device["since"])
 
+    def test_removed_device_leaves_recent_changes(self):
+        both = self.GOOD.replace("{a: }", "{a: , b: }")
+        monitor = Monitor(self.write(both), Store())
+        for code in (0, 1):
+            with finished(code):
+                snapshot = monitor.cycle()
+        self.assertEqual({e["device"] for e in snapshot["events"]}, {"a", "b"})
+        self.write(self.GOOD)
+        with finished(1):
+            snapshot = monitor.cycle()
+        self.assertEqual([e["device"] for e in snapshot["events"]], ["a"])
+
     def test_interval_change_is_picked_up(self):
         monitor = Monitor(self.write(self.GOOD), Store())
         self.assertEqual(monitor.inventory.interval, 60)

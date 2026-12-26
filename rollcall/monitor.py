@@ -134,5 +134,5 @@ class Monitor:
             "info_fields": list(dict.fromkeys(
                 key for d in devices for key in (*d["required_info"], *d["info"]))),
             "devices": devices,
-            "events": self.store.events(),
+            "events": self.store.events(self.inventory.devices),
         }
